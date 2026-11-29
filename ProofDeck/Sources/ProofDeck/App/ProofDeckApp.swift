@@ -16,6 +16,7 @@ struct ProofDeckApp: App {
 
     init() {
         let store = PersistenceController.shared.makeStore()
+        DemoSeed.seedIfEmpty(store: store)
         _viewModel = StateObject(wrappedValue: StoreViewModel(store: store))
         // Refresh the registered Siri / Shortcuts suggestions for the current intents.
         ProofDeckShortcuts.updateAppShortcutParameters()
