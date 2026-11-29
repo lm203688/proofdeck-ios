@@ -12,12 +12,22 @@ import SwiftUI
 struct AssetListView: View {
 
     @EnvironmentObject var viewModel: StoreViewModel
+    @State private var path = NavigationPath()
     @State private var showingNew = false
     @State private var draft: ShareDraft?
     @State private var csvURL: URL?
 
+    /// Screenshot tooling opens a card directly (`-openCard=<UUID>`) instead of
+    /// driving a tap gesture, so captures never depend on a List selection.
+    private static func launchCardID() -> UUID? {
+        for arg in ProcessInfo.processInfo.arguments where arg.hasPrefix("-openCard=") {
+            return UUID(uuidString: String(arg.dropFirst("-openCard=".count)))
+        }
+        return nil
+    }
+
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             List {
                 if viewModel.filteredAssets.isEmpty {
                     ContentUnavailableView(
@@ -27,16 +37,20 @@ struct AssetListView: View {
                     )
                 } else {
                     ForEach(viewModel.filteredAssets) { asset in
-                        NavigationLink {
-                            AssetDetailView(assetID: asset.id)
+                        Button {
+                            path.append(asset.id)
                         } label: {
                             AssetRow(asset: asset)
                         }
+                        .buttonStyle(.plain)
                     }
                 }
             }
             .searchable(text: $viewModel.searchText, prompt: "Search archive")
             .navigationTitle("Archive")
+            .navigationDestination(for: UUID.self) { id in
+                AssetDetailView(assetID: id)
+            }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     if let csvURL {
@@ -65,6 +79,11 @@ struct AssetListView: View {
                 viewModel.clearDraft()
             }
             .onAppear(perform: prepareCSV)
+            .onAppear {
+                if let id = Self.launchCardID(), viewModel.asset(id: id) != nil {
+                    path.append(id)
+                }
+            }
         }
     }
 
