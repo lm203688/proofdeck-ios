@@ -102,7 +102,8 @@ struct AssetDetailView: View {
                     ForEach(asset.outcomes) { outcome in
                         VStack(alignment: .leading) {
                             Text(outcome.metric)
-                            Text("\(outcome.value)\(outcome.unit ?? "")")
+                            Text([outcome.value, outcome.unit].compactMap { $0 }
+                                .joined(separator: " "))
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                         }
