@@ -20,7 +20,10 @@ enum CaseSummaryDraft {
         let role = asset.role ?? "Contributor"
         let industry = asset.industry ?? "the client's field"
         let deliverables = asset.deliverables.map(\.title).joined(separator: ", ")
-        let outcomes = asset.outcomes.map { "\($0.metric): \($0.value)\($0.unit ?? "")" }.joined(separator: "; ")
+        let outcomes = asset.outcomes.map { outcome in
+            let parts = [outcome.value, outcome.unit].compactMap { $0 }
+            return "\(outcome.metric): \(parts.joined(separator: " "))"
+        }.joined(separator: "; ")
         let testimonial = asset.testimonial?.quote ?? ""
 
         var lines: [String] = []
