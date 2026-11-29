@@ -31,4 +31,11 @@ final class CaseSummaryDraftTests: XCTestCase {
         let draft = CaseSummaryDraft.ruleTemplate(for: asset)
         XCTAssertTrue(draft.contains("[add the quantified outcome.]"))
     }
+
+    func testOutcomeValueFormatting() {
+        XCTAssertEqual(Outcome(metric: "Conversion", value: "18", unit: "%").formattedValue, "18%")
+        XCTAssertEqual(Outcome(metric: "Cycles", value: "2", unit: "rounds").formattedValue, "2 rounds")
+        XCTAssertEqual(Outcome(metric: "Size", value: "4.2", unit: "kWp").formattedValue, "4.2 kWp")
+        XCTAssertEqual(Outcome(metric: "Notes", value: "8", unit: nil).formattedValue, "8")
+    }
 }
