@@ -15,6 +15,8 @@ Preconditions for `submit` (completed in the ASC web first):
 """
 
 import base64
+import glob
+import hashlib
 import json
 import os
 import subprocess
@@ -240,6 +242,140 @@ def find_version(token: str, version_string: str):
     return None
 
 
+# --- Store screenshots (appScreenshotSets / appScreenshots) ---
+
+# Directory name in the screenshots folder -> ASC screenshot display type.
+SCREENSHOT_GROUPS = {
+    "iphone": "APP_IPHONE_61",
+    "ipad": "APP_IPAD_PRO_3GEN_129",
+}
+
+
+def _en_us_locale(token: str, version_id: str) -> str:
+    res = api(
+        "GET",
+        f"/v1/appStoreVersions/{version_id}/appStoreVersionLocalizations?limit=20",
+        token,
+    )
+    for loc in res.get("data", []):
+        if loc["attributes"].get("locale") == "en-US":
+            return loc["id"]
+    return res["data"][0]["id"]
+
+
+def _ensure_screenshot_set(token: str, loc_id: str, display_type: str) -> str:
+    res = api(
+        "GET",
+        f"/v1/appStoreVersionLocalizations/{loc_id}/appScreenshotSets?limit=20",
+        token,
+    )
+    for s in res.get("data", []):
+        if s["attributes"].get("screenshotDisplayType") == display_type:
+            return s["id"]
+    created = api("POST", "/v1/appScreenshotSets", token, {
+        "data": {
+            "type": "appScreenshotSets",
+            "attributes": {"screenshotDisplayType": display_type},
+            "relationships": {
+                "appStoreVersionLocalization": {
+                    "data": {"type": "appStoreVersionLocalizations", "id": loc_id}
+                }
+            },
+        }
+    })
+    return created["data"]["id"]
+
+
+def _existing_screenshot_names(token: str, set_id: str) -> set:
+    res = api(
+        "GET",
+        f"/v1/appScreenshotSets/{set_id}/appScreenshots?limit=50",
+        token,
+    )
+    return {x["attributes"].get("fileName") for x in res.get("data", [])}
+
+
+def _upload_blob(operation: dict, data: bytes) -> None:
+    headers = {h["name"]: h["value"] for h in operation.get("requestHeaders", [])}
+    req = urllib.request.Request(
+        operation["url"], data=data, method=operation["method"], headers=headers
+    )
+    with urllib.request.urlopen(req, timeout=60) as resp:
+        resp.read()
+
+
+def _upload_screenshot(token: str, set_id: str, png_path: str) -> str:
+    data = open(png_path, "rb").read()
+    md5 = hashlib.md5(data).hexdigest()
+    file_name = os.path.basename(png_path)
+
+    reservation = api("POST", "/v1/appScreenshots", token, {
+        "data": {
+            "type": "appScreenshots",
+            "attributes": {"fileSize": len(data), "fileName": file_name},
+            "relationships": {
+                "appScreenshotSet": {"data": {"type": "appScreenshotSets", "id": set_id}}
+            },
+        }
+    })
+    shot_id = reservation["data"]["id"]
+    ops = reservation["data"]["attributes"].get("uploadOperations", [])
+
+    for op in ops:
+        offset = op.get("offset", 0)
+        length = op.get("length", len(data))
+        _upload_blob(op, data[offset:offset + length])
+
+    api("PATCH", f"/v1/appScreenshots/{shot_id}", token, {
+        "data": {
+            "type": "appScreenshots",
+            "id": shot_id,
+            "attributes": {"uploaded": True, "sourceFileChecksum": md5},
+        }
+    })
+
+    for _ in range(20):
+        time.sleep(3)
+        chk = api("GET", f"/v1/appScreenshots/{shot_id}", token)
+        state = chk["data"]["attributes"]["assetDeliveryState"]["state"]
+        if state == "COMPLETE":
+            return shot_id
+        if state == "FAILED":
+            raise SystemExit(f"Screenshot {file_name} reached FAILED; inspect delivery errors.")
+    raise SystemExit(f"Screenshot {file_name} did not reach COMPLETE in time.")
+
+
+def run_attach_screenshots(token: str) -> None:
+    """Upload store screenshots from SCREENSHOT_DIR (iphone/ and ipad/ subfolders).
+
+    Idempotent: a screenshot whose fileName already exists in the set is skipped.
+    Does not submit for review; only fills the screenshot assets on the draft version.
+    """
+    version = pick_inflight_version(token)
+    version_id = version["id"]
+    loc_id = _en_us_locale(token, version_id)
+    root = os.environ.get("SCREENSHOT_DIR", "shots")
+
+    for sub, display_type in SCREENSHOT_GROUPS.items():
+        folder = os.path.join(root, sub)
+        if not os.path.isdir(folder):
+            continue
+        pngs = sorted(glob.glob(os.path.join(folder, "*.png")))
+        if not pngs:
+            continue
+        set_id = _ensure_screenshot_set(token, loc_id, display_type)
+        existing = _existing_screenshot_names(token, set_id)
+        for png in pngs:
+            file_name = os.path.basename(png)
+            if file_name in existing:
+                print(f"  skip existing {file_name}")
+                continue
+            shot_id = _upload_screenshot(token, set_id, png)
+            print(f"  uploaded {file_name} -> {shot_id}")
+    print("Store screenshot attachment finished.")
+
+
+
 def run_prepare(token: str) -> None:
     """Create the in-flight draft version (if missing) and associate the target VALID build.
 
@@ -299,6 +435,10 @@ def main():
 
     if command == "prepare":
         run_prepare(token)
+        return
+
+    if command == "attach-screenshots":
+        run_attach_screenshots(token)
         return
 
     version = pick_inflight_version(token)
