@@ -1,0 +1,127 @@
+name: shots
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Device to capture"
+        required: true
+        default: iphone
+        type: choice
+        options:
+          - iphone
+          - ipad
+
+env:
+  SCHEME: ProofDeck
+  BUNDLE_ID: com.lixing.proofdeck
+
+jobs:
+  screenshots:
+    name: Screenshots (${{ github.event.inputs.target || 'iphone' }})
+    # Screenshots do not need the iOS 27 SDK: a hosted macOS image boots simulators
+    # far faster than the self-hosted runner, and has the 6.1" / 12.9" devices.
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select newest usable Xcode
+        run: |
+          set -euo pipefail
+          chosen=""
+          for app in $(ls -d /Applications/Xcode*.app 2>/dev/null | sort -Vr); do
+            if [ -d "$app/Contents/Developer" ]; then chosen="$app"; break; fi
+          done
+          test -n "$chosen" || { echo "::error::No Xcode toolchain"; exit 1; }
+          sudo xcode-select -s "$chosen/Contents/Developer"
+          xcodebuild -version
+
+      - name: Install XcodeGen
+        run: |
+          set -euo pipefail
+          if command -v xcodegen >/dev/null 2>&1; then xcodegen --version; exit 0; fi
+          if command -v brew >/dev/null 2>&1; then brew install xcodegen && xcodegen --version && exit 0; fi
+          mkdir -p "$RUNNER_TEMP/xcodegen" "$HOME/.local/bin"
+          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" \
+            https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip
+          unzip -q -o "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP/xcodegen"
+          bin=$(find "$RUNNER_TEMP/xcodegen" -type f -name xcodegen -perm -u+x | head -1)
+          cp "$bin" "$HOME/.local/bin/xcodegen"; chmod +x "$HOME/.local/bin/xcodegen"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build for simulator
+        run: |
+          set -euo pipefail
+          xcodebuild build \
+            -project ProofDeck.xcodeproj \
+            -scheme "$SCHEME" \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination "generic/platform=iOS Simulator" \
+            -derivedDataPath "$RUNNER_TEMP/dd" \
+            -quiet
+
+      - name: Capture screenshots
+        run: |
+          set -euo pipefail
+          TARGET="${{ github.event.inputs.target || 'iphone' }}"
+          APP="$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/ProofDeck.app"
+          test -d "$APP" || { echo "::error::App not built"; exit 1; }
+          mkdir -p "shots/$TARGET"
+
+          if [ "$TARGET" = "ipad" ]; then
+            DEVICE=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; names=[x["name"] for rt in d.values() for x in rt if x.get("isAvailable",True)]; cand=[n for n in names if n.startswith("iPad Pro") and ("12.9" in n or "13-inch" in n)]; print(cand[0] if cand else "")')
+          else
+            DEVICE=$(xcrun simctl list devices available -j | python3 -c 'import json,re,sys; d=json.load(sys.stdin)["devices"]; names=[x["name"] for rt in d.values() for x in rt if x.get("isAvailable",True)]; std=[n for n in names if re.match(r"iPhone 1[5-6](?! Pro Max)$", n)]; cand=sorted(std, key=lambda s:int(re.search(r"iPhone (\d+)", s).group(1)), reverse=True); print(cand[0] if cand else "")')
+          fi
+          echo "device: $DEVICE"
+          test -n "$DEVICE" || { echo "::error::No matching simulator"; exit 1; }
+
+          xcrun simctl boot "$DEVICE" 2>/dev/null || true
+          xcrun simctl bootstatus "$DEVICE" -b || true
+          xcrun simctl install "$DEVICE" "$APP"
+          xcrun simctl status_bar "$DEVICE" override \
+            --time "9:41" --batteryState charged --batteryLevel 100 \
+            --wifiBars 3 --cellularBars 4 2>/dev/null || true
+          xcrun simctl terminate "$DEVICE" "$BUNDLE_ID" 2>/dev/null || true
+
+          RENOVATION="B1B00001-0000-4000-8000-000000000001"
+          SOLAR="B1B00002-0000-4000-8000-000000000002"
+
+          # Frame 1: archive list (seeded demo cards, search bar visible).
+          xcrun simctl launch "$DEVICE" "$BUNDLE_ID" >/dev/null
+          sleep 4
+          xcrun simctl io "$DEVICE" screenshot "shots/$TARGET/01-archive.png"
+          xcrun simctl terminate "$DEVICE" "$BUNDLE_ID" 2>/dev/null || true
+
+          # Frame 2: featured renovation card detail, opened directly.
+          xcrun simctl launch "$DEVICE" "$BUNDLE_ID" "-openCard=$RENOVATION" >/dev/null
+          sleep 4
+          xcrun simctl io "$DEVICE" screenshot "shots/$TARGET/02-card-renovation.png"
+          xcrun simctl terminate "$DEVICE" "$BUNDLE_ID" 2>/dev/null || true
+
+          # Frame 3: solar feasibility card detail, opened directly.
+          xcrun simctl launch "$DEVICE" "$BUNDLE_ID" "-openCard=$SOLAR" >/dev/null
+          sleep 4
+          xcrun simctl io "$DEVICE" screenshot "shots/$TARGET/03-card-solar.png"
+          xcrun simctl terminate "$DEVICE" "$BUNDLE_ID" 2>/dev/null || true
+
+          python3 - <<'PY'
+          import glob, struct
+          for p in sorted(glob.glob("shots/*/*.png")):
+              d = open(p, "rb").read()
+              w, h = struct.unpack(">II", d[16:24])
+              print(f"{p}: {w}x{h}")
+          PY
+
+      - name: Upload screenshot artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: archivedeck-screenshots-${{ github.event.inputs.target || 'iphone' }}
+          path: shots/
+          if-no-files-found: error
