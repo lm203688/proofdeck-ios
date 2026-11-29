@@ -77,6 +77,16 @@ struct Outcome: Identifiable, Codable, Equatable {
         self.unit = unit
         self.note = note
     }
+
+    /// Value + unit for display. The percent sign stays glued to the figure
+    /// (`18%`); word units get a separating space (`2 rounds`, `4.2 kWp`).
+    var formattedValue: String {
+        guard let unit = unit?.trimmingCharacters(in: .whitespaces), !unit.isEmpty else {
+            return value
+        }
+        if unit == "%" { return "\(value)\(unit)" }
+        return "\(value) \(unit)"
+    }
 }
 
 /// A desensitized client testimonial. `shareable` records whether the user may
