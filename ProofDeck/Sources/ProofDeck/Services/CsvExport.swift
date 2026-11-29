@@ -25,7 +25,10 @@ enum CsvBuilder {
         var lines = [assetHeader]
         for asset in assets {
             let deliverables = asset.deliverables.map(\.title).joined(separator: "; ")
-            let outcomes = asset.outcomes.map { "\($0.metric): \($0.value)\($0.unit ?? "")" }.joined(separator: "; ")
+            let outcomes = asset.outcomes.map { outcome in
+                let parts = [outcome.value, outcome.unit].compactMap { $0 }
+                return "\(outcome.metric): \(parts.joined(separator: " "))"
+            }.joined(separator: "; ")
             let testimonial = asset.testimonial?.quote ?? ""
             lines.append(row([
                 asset.projectTitle,
