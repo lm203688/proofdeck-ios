@@ -90,10 +90,13 @@ jobs:
           RENOVATION="B1B00001-0000-4000-8000-000000000001"
           SOLAR="B1B00002-0000-4000-8000-000000000002"
 
-          # Background recording; the CLI blocks until terminated.
+          # Background recording; the CLI blocks until interrupted.
           xcrun simctl io "$DEVICE" recordVideo --codec h264 "$OUT" &
           REC_PID=$!
           sleep 2
+          if ! kill -0 "$REC_PID" 2>/dev/null; then
+            echo "::error::Recorder exited immediately"; exit 1
+          fi
 
           # Segment 1: archive list (seeds the demo cards on first launch).
           xcrun simctl launch "$DEVICE" "$BUNDLE_ID" >/dev/null
@@ -110,14 +113,25 @@ jobs:
           sleep 4
           xcrun simctl terminate "$DEVICE" "$BUNDLE_ID" 2>/dev/null || true
 
-          # Stop recording cleanly so the .mov trailer is written.
-          kill -TERM "$REC_PID" 2>/dev/null || true
+          # Stop recording with SIGINT: simctl finalizes the container (writes
+          # the moov index) only on SIGINT; SIGTERM/SIGKILL leave an unplayable file.
+          kill -INT "$REC_PID" 2>/dev/null || true
           wait "$REC_PID" 2>/dev/null || true
+          pkill -INT -f "recordVideo" 2>/dev/null || true
 
           test -f "$OUT" || { echo "::error::Recording file missing"; exit 1; }
           SIZE=$(stat -f%z "$OUT")
           echo "Recording: $OUT ($SIZE bytes)"
           test "$SIZE" -gt 10000 || { echo "::error::Recording too small ($SIZE bytes)"; exit 1; }
+
+          # Verify the container index was written (moov atom present).
+          python3 - "$OUT" <<'PY'
+          import sys
+          data = open(sys.argv[1], "rb").read()
+          if b"moov" not in data:
+              sys.exit("::error::Recording missing moov atom (recorder did not finalize)")
+          print("moov atom present; container finalized")
+          PY
           afinfo "$OUT" | grep -E "duration|width|height" || true
 
       - name: Upload recording artifact
