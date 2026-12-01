@@ -1,7 +1,6 @@
-# ProofDeck — Deliverable Archive & Reusable Proof Cards
+# ArchiveDeck — Deliverable Archive & Reusable Proof Cards
 
-> Second Apple-ecosystem app in the FollowDeck family. FollowDeck tracks active
-> clients and deals; ProofDeck archives completed deliverables as reusable asset
+> Apple-ecosystem app for archiving completed deliverables as reusable asset
 > cards and editable case summaries. Local-first, English-only, individual account.
 
 ## Locked constraints
@@ -24,14 +23,14 @@
 
 ## Domain and MVP closed loop
 
-1. **Archive** completed deliverables by client/project; import from a FollowDeck deal
+1. **Archive** completed deliverables by client/project; import from a source deal
    via system deep link / share (local UUID reference only), or create standalone.
 2. **Asset card:** deliverables, quantified outcomes, desensitized testimonial,
    reusable notes, media links; tags + full-text search.
 3. **Case summary:** editable background → problem → approach → result draft. L1 rule
    template ships in MVP; L2 on-device model bridge plugs in behind the same protocol.
 4. **Reuse:** search by industry/skill/outcome; copy notes or reusable clips.
-5. **Export / delete:** local JSON/CSV export, deletable; client identity desensitization.
+5. **Export / delete:** local CSV export, deletable; client identity desensitization.
 
 Out of MVP: online portfolio site / social distribution, proposal/contract generation,
 payments/invoices/tax, team seats, built-in product sales, open Q&A.
@@ -99,10 +98,10 @@ payments/invoices/tax, team seats, built-in product sales, open Q&A.
   secrets only.
 - Spotlight indexing, the widget snapshot, the SwiftData-backed local store and the
   Share Extension (shared text/URL into a pre-filled draft) are already wired.
-- Brand name public coarse check: trademark class 9/42 proximity + domain availability
-  (non-legal opinion). The store record name is `ArchiveDeck`; `ProofDeck` was already
-  taken on the App Store, and fallbacks `ArchivDeck` / `DoneDeck` / `PortDeck` checked
-  free. CaseFolio / ProofStack / Workfolio / ReelDeck / Workdeck are ruled out.
+- Brand name locked: `ArchiveDeck`. `ProofDeck` is retired as the public name because an
+  existing same-name verifiable-credential SaaS already uses it; it remains only an internal
+  engineering identifier (bundle id, scheme, module names). Trademark class 9/42 proximity
+  and domain availability are non-legal opinions; formal clearance is a legal review.
 
 ## Off-device note
 
