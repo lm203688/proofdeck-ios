@@ -24,7 +24,7 @@ final class AppInfoTests: XCTestCase {
         let url = try XCTUnwrap(
             FeedbackMail.composeURL(
                 to: FeedbackMail.recipient,
-                subject: "ProofDeck feedback",
+                subject: "ArchiveDeck feedback",
                 body: "Device: iOS 18\nApp: Version 1.0 (1)"
             )
         )
@@ -34,7 +34,7 @@ final class AppInfoTests: XCTestCase {
         let components = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false))
         let subject = components.queryItems?.first(where: { $0.name == "subject" })?.value
         let body = components.queryItems?.first(where: { $0.name == "body" })?.value
-        XCTAssertEqual(subject, "ProofDeck feedback")
+        XCTAssertEqual(subject, "ArchiveDeck feedback")
         XCTAssertEqual(body, "Device: iOS 18\nApp: Version 1.0 (1)")
     }
 }
