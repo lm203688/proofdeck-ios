@@ -246,11 +246,14 @@ jobs:
           set -euo pipefail
           BASE=$(sed -E -n 's/^[[:space:]]*CURRENT_PROJECT_VERSION:[[:space:]]*"([0-9]+)".*/\1/p' "$GITHUB_WORKSPACE/project.yml")
           if [ "${{ github.event.inputs.action }}" = "dry_run" ]; then
-            # CI-only test segment: never collides with release builds (small
-            # project.yml numbers); run_id suffix keeps repeated dry_run unique.
+            # CI-only test segment: BASE*100000 + run_id suffix, isolated from
+            # release builds; run_id suffix keeps repeated dry_run unique.
             BUILD=$(( BASE*100000 + (GITHUB_RUN_ID % 100000) ))
           else
-            BUILD="$BASE"
+            # Release: derive a monotonic, globally unique build number from the
+            # CI run id. It stays above the largest already-uploaded build
+            # (198132), so App Store Connect never rejects with 409 DUPLICATE.
+            BUILD="$GITHUB_RUN_ID"
           fi
           echo "build_number=$BUILD" >> "$GITHUB_OUTPUT"
           echo "Resolved build $BUILD (base $BASE)"
