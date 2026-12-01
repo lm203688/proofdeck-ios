@@ -54,7 +54,7 @@ struct AssetListView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     if let csvURL {
-                        ShareLink(item: csvURL, preview: SharePreview("proofdeck-archive.csv")) {
+                        ShareLink(item: csvURL, preview: SharePreview("archivedeck-archive.csv")) {
                             Image(systemName: "square.and.arrow.up")
                         }
                     }
@@ -90,7 +90,7 @@ struct AssetListView: View {
     private func prepareCSV() {
         guard csvURL == nil else { return }
         let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("proofdeck-archive.csv")
+            .appendingPathComponent("archivedeck-archive.csv")
         do {
             guard let data = viewModel.csvSnapshot().data(using: .utf8) else { return }
             try data.write(to: url, options: .atomic)
