@@ -18,7 +18,7 @@ struct SettingsView: View {
         let body = "Device: \(device)\nApp: \(info.versionDisplay)\n\n"
         return FeedbackMail.composeURL(
             to: FeedbackMail.recipient,
-            subject: "ProofDeck feedback",
+            subject: "ArchiveDeck feedback",
             body: body
         )
     }
@@ -28,7 +28,7 @@ struct SettingsView: View {
             List {
                 Section("About") {
                     LabeledContent("Version", value: info.versionDisplay)
-                    Text("FollowDeck family: archive completed deliverables as reusable proof cards.")
+                    Text("Archive completed deliverables as reusable proof cards, ready to revisit and reuse.")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
