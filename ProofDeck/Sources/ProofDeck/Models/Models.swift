@@ -129,7 +129,7 @@ struct Asset: Identifiable, Codable, Equatable {
     var reusableNotes: String
     var mediaLinks: [MediaLink]
     var status: AssetStatus
-    /// Local reference to a FollowDeck deal this card was archived from; only a
+    /// Local reference to a source deal this card was archived from; only a
     /// UUID link, never a direct connection to another app's private store.
     var sourceDealID: UUID?
     var createdAt: Date
