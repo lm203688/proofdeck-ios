@@ -90,7 +90,7 @@ struct ProofDeckWidget: Widget {
         StaticConfiguration(kind: kind, provider: ProofDeckProvider()) { entry in
             ProofDeckWidgetEntryView(entry: entry)
         }
-        .configurationDisplayName("ProofDeck")
+        .configurationDisplayName("ArchiveDeck")
         .description("Your reusable proof archive at a glance.")
         .supportedFamilies([.systemSmall, .systemMedium])
     }
