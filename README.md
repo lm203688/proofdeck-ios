@@ -88,20 +88,14 @@ payments/invoices/tax, team seats, built-in product sales, open Q&A.
 - `inspect` / `prepare`: copied from the FollowDeck ci.yml once the TestFlight and
   listing materials are assembled in ASC.
 
-## Pre-release items still to fill
+## Status & remaining items
 
-- Placeholder 1024×1024 opaque (24bpp RGB, no alpha) icon in `AppIcon.appiconset`; the final brand icon replaces it once the name is locked.
-- ASC App record created (App ID 6840349401, iOS + visionOS). Still to fill in ASC:
-  privacy questionnaire (No Data Collected starting point), age rating, territory
-  availability excluding CHN.
-- Route B signing material: distribution `.p12` + App Store profiles, kept as CI
-  secrets only.
-- Spotlight indexing, the widget snapshot, the SwiftData-backed local store and the
-  Share Extension (shared text/URL into a pre-filled draft) are already wired.
-- Brand name locked: `ArchiveDeck`. `ProofDeck` is retired as the public name because an
-  existing same-name verifiable-credential SaaS already uses it; it remains only an internal
-  engineering identifier (bundle id, scheme, module names). Trademark class 9/42 proximity
-  and domain availability are non-legal opinions; formal clearance is a legal review.
+- **Shipped:** iOS 1.0 approved and READY_FOR_SALE (App ID 6840349401, en-US, free; mainland China excluded, HK/MO/TW retained). Privacy label No Data Collected, age rating 4+, six App Store screenshots and the review recording are in place; Route B signing material (`.p12` + main/widget/share profiles) is provisioned as CI secrets only.
+- **App icon:** final 1024×1024 opaque (24bpp RGB, no alpha) brand icon in `AppIcon.appiconset`; it enters the next shipped binary on the following rebuild.
+- **Wired in MVP:** Spotlight indexing, widget snapshot, SwiftData local store, Share Extension (shared text/URL into a pre-filled draft), on-device model L1 rule engine with the L2 bridge behind the same protocol.
+- **Launch hooks (simulator tooling only):** `-openCard=<UUID>`, `-search=<text>`, `-openNew=1` are parsed to open a card, pre-fill the search field, or present the new-card editor on launch; absent or malformed arguments resolve to nil/false and a normal launch is unaffected.
+- **Brand name locked:** `ArchiveDeck`. `ProofDeck` is retired as the public name because an existing same-name verifiable-credential SaaS already uses it; it remains only an internal engineering identifier (bundle id, scheme, module names). Trademark class 9/42 proximity and domain availability are non-legal opinions; formal clearance is a legal review.
+- **Remaining (gated / needs coordination):** a release-segment rebuild on demand; a native visionOS build (non-blocking; the iOS build already runs on Vision Pro via the compatible slice); an on-device TestFlight walkthrough of Share pickup and the L2 model; legal trademark clearance.
 
 ## Off-device note
 
