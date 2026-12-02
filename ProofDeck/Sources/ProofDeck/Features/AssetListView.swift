@@ -17,15 +17,6 @@ struct AssetListView: View {
     @State private var draft: ShareDraft?
     @State private var csvURL: URL?
 
-    /// Screenshot tooling opens a card directly (`-openCard=<UUID>`) instead of
-    /// driving a tap gesture, so captures never depend on a List selection.
-    private static func launchCardID() -> UUID? {
-        for arg in ProcessInfo.processInfo.arguments where arg.hasPrefix("-openCard=") {
-            return UUID(uuidString: String(arg.dropFirst("-openCard=".count)))
-        }
-        return nil
-    }
-
     var body: some View {
         NavigationStack(path: $path) {
             List {
@@ -80,7 +71,14 @@ struct AssetListView: View {
             }
             .onAppear(perform: prepareCSV)
             .onAppear {
-                if let id = Self.launchCardID(), viewModel.asset(id: id) != nil {
+                let hooks = LaunchHooks.parse(ProcessInfo.processInfo.arguments)
+                if let term = hooks.search {
+                    viewModel.searchText = term
+                }
+                if hooks.openNew {
+                    showingNew = true
+                }
+                if let id = hooks.openCard, viewModel.asset(id: id) != nil {
                     path.append(id)
                 }
             }
