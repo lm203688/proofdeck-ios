@@ -26,6 +26,9 @@ targets:
   ProofDeck:
     type: application
     supportedDestinations: [iOS, visionOS]
+    deploymentTarget:
+      iOS: "17.0"
+      visionOS: "26.0"
     sources:
       - path: ProofDeck/Sources/ProofDeck
       - path: ProofDeck/Shared
