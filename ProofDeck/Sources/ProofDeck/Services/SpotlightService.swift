@@ -9,7 +9,7 @@
 
 import Foundation
 import CoreSpotlight
-import MobileCoreServices
+import UniformTypeIdentifiers
 
 protocol SpotlightIndexerProtocol: AnyObject {
     /// Index (or refresh) an asset card so it appears in system search.
@@ -31,7 +31,7 @@ final class SpotlightIndexer: SpotlightIndexerProtocol {
     }
 
     func index(asset: Asset) {
-        let attributes = CSSearchableItemAttributeSet(itemContentType: kUTTypeItem as String)
+        let attributes = CSSearchableItemAttributeSet(itemContentType: UTType.item.identifier)
         attributes.title = asset.projectTitle
         attributes.contentDescription = [asset.clientName, asset.role, asset.industry]
             .compactMap { $0 }
