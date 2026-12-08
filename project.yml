@@ -36,7 +36,7 @@ targets:
       PRODUCT_BUNDLE_IDENTIFIER: com.lixing.proofdeck
       INFOPLIST_FILE: ProofDeck/Sources/ProofDeck/Info.plist
       CODE_SIGN_ENTITLEMENTS: ProofDeck/Sources/ProofDeck/ProofDeck.entitlements
-      TARGETED_DEVICE_FAMILY: "1,2"   # iPhone + iPad
+      TARGETED_DEVICE_FAMILY: "1,2,7"   # iPhone + iPad + Apple Vision
       ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
       # Manual signing (Route B CI lane): matched to the "ProofDeck App Store" profile.
       PROVISIONING_PROFILE_SPECIFIER: "ProofDeck App Store"
