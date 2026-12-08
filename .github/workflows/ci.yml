@@ -77,6 +77,16 @@ jobs:
       - name: Generate Xcode project
         run: xcodegen generate
 
+      - name: Diagnose visionOS simulator availability
+        run: |
+          set -euo pipefail
+          echo "## SDKs (vision)"
+          xcodebuild -showsdks | grep -i vision || true
+          echo "## Simulator runtimes"
+          xcrun simctl list runtimes
+          echo "## Available vision devices"
+          xcrun simctl list devices available | grep -i vision || true
+
       - name: Build for visionOS simulator (probe)
         run: |
           set -euo pipefail
