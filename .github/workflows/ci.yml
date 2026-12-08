@@ -87,6 +87,16 @@ jobs:
           echo "## Available vision devices"
           xcrun simctl list devices available | grep -i vision || true
 
+      - name: Ensure a visionOS simulator device exists
+        run: |
+          set -euo pipefail
+          echo "## Vision device types"
+          xcrun simctl list devicetypes | grep -i vision || true
+          devtype=$(xcrun simctl list devicetypes | grep -i "Apple Vision Pro" | head -1 | sed -E 's/.*\((com\.apple[^)]+)\)/\1/')
+          echo "Using devicetype: $devtype"
+          xcrun simctl create "Vision Pro Probe" "$devtype" "com.apple.CoreSimulator.SimRuntime.xrOS-27-2"
+          xcrun simctl list devices available | grep -i vision || true
+
       - name: Build for visionOS simulator (probe)
         run: |
           set -euo pipefail
