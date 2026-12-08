@@ -39,7 +39,7 @@ struct AssetDetailView: View {
         }
         .navigationTitle(asset?.projectTitle ?? "Detail")
         .toolbar {
-            if let asset {
+            if asset != nil {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         showingEdit = true
