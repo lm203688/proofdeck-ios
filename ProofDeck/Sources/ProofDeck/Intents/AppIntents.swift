@@ -38,7 +38,7 @@ struct ArchiveAssetIntent: AppIntent {
     var notes: String?
 
     func perform() async throws -> some IntentResult {
-        try await MainActor.run {
+        await MainActor.run {
             let store = PersistenceController.shared.makeStore()
             let asset = Asset(
                 projectTitle: title,
