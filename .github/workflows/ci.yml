@@ -105,8 +105,8 @@ jobs:
             -scheme "$SCHEME" \
             -destination "generic/platform=visionOS" \
             -configuration Debug \
-            CODE_SIGNING_ALLOWED=NO \
-            -quiet
+            CODE_SIGNING_ALLOWED=NO
+          echo "PROBE_VISIONOS_BUILD_OK"
 
   validate:
     name: Validate structure & secrets
