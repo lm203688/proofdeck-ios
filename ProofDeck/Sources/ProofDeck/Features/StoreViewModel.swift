@@ -10,7 +10,9 @@
 
 import Foundation
 import SwiftUI
+#if os(iOS)
 import WidgetKit
+#endif
 
 @MainActor
 final class StoreViewModel: ObservableObject {
@@ -112,6 +114,8 @@ final class StoreViewModel: ObservableObject {
     /// Rebuild the shared widget summary and ask the system to refresh active widgets.
     private func refreshWidget() {
         WidgetSnapshotBuilder.refresh(from: store)
+        #if os(iOS)
         WidgetCenter.shared.reloadAllTimelines()
+        #endif
     }
 }
