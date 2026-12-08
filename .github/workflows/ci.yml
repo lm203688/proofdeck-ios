@@ -105,6 +105,7 @@ jobs:
             -scheme "$SCHEME" \
             -destination "generic/platform=visionOS" \
             -configuration Debug \
+            CODE_SIGNING_ALLOWED=NO \
             -quiet
 
   validate:
