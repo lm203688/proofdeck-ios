@@ -25,7 +25,7 @@ settings:
 targets:
   ProofDeck:
     type: application
-    platform: iOS
+    supportedDestinations: [iOS, visionOS]
     sources:
       - path: ProofDeck/Sources/ProofDeck
       - path: ProofDeck/Shared
@@ -42,9 +42,11 @@ targets:
       - target: ProofDeckWidget
         embed: true
         link: false
+        destinationFilters: [iOS]
       - target: ProofDeckShare
         embed: true
         link: false
+        destinationFilters: [iOS]
 
   ProofDeckWidget:
     type: app-extension
