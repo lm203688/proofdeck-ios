@@ -24,6 +24,7 @@ on:
           - visionos-upload  # gated real visionOS TestFlight upload (no submission)
           - visionos-icon-diag  # isolated icon diagnosis on visionOS product, no upload/submit
           - visionos-icon-lab  # local actool icon matrix dry-run, no upload
+          - visionos-icon-probe  # read-only toolchain/structure probe, no upload
 
 env:
   SCHEME: ProofDeck
@@ -959,13 +960,71 @@ jobs:
           done
           echo "VISIONOS_ICON_LAB_OK"
 
+  visionos-icon-probe:
+    name: visionOS icon structure probe (local read-only, no upload)
+    runs-on: xcode-27
+    timeout-minutes: 30
+    # Read-only dump of the real Xcode 27 toolchain: actool help, visionOS icon
+    # template directories, and any Contents.json describing a visionOS icon
+    # stack / Icon Composer file. No signing, export, or TestFlight upload.
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.action == 'visionos-icon-probe'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select newest usable Xcode
+        run: |
+          set -euo pipefail
+          chosen=""
+          for app in $(ls -d /Applications/Xcode*.app 2>/dev/null | sort -Vr); do
+            if [ -d "$app/Contents/Developer" ]; then chosen="$app"; break; fi
+          done
+          test -n "$chosen" || { echo "::error::No usable Xcode toolchain."; exit 1; }
+          echo "Selected: $chosen"
+          sudo xcode-select -s "$chosen/Contents/Developer"
+          echo "XC=$chosen" >> "$GITHUB_ENV"
+          xcodebuild -version
+
+      - name: Dump actool help and visionOS icon templates
+        run: |
+          set -uo pipefail
+          ACTOOL="$XC/Contents/Developer/usr/bin/actool"
+
+          echo "### actool --help (full)"
+          "$ACTOOL" --help 2>&1 | sed -n '1,180p'
+
+          echo "### XROS.platform icon-ish paths"
+          find "$XC/Contents/Developer/Platforms/XROS.platform" \
+            \( -iname "*.icon" -o -iname "*.iconset" -o -iname "*AppIcon*" \
+               -o -iname "*solidimagestack*" -o -iname "*imagestack*" \) 2>/dev/null | head -60
+
+          echo "### Project templates bundle icon dirs"
+          find "$XC/Contents/Developer" -path "*Templates*" \
+            \( -iname "*.iconset" -o -iname "*.icon" -o -iname "*AppIcon*" \) 2>/dev/null | head -60
+
+          echo "### Contents.json mentioning visionOS icon stack / composer"
+          grep -rl "visionOS App Icon Layer\|solidimagestack\|Icon Composer\|com.apple.assistant" \
+            "$XC/Contents/Developer/Platforms" 2>/dev/null | head -20
+
+          echo "### Dump first matching template Contents.json"
+          hit=$(grep -rl "visionOS App Icon Layer\|solidimagestack" \
+            "$XC/Contents/Developer/Platforms" 2>/dev/null | head -1)
+          if [ -n "$hit" ]; then
+            echo "FILE: $hit"
+            cat "$hit"
+          else
+            echo "no template Contents.json matched"
+          fi
+
+          echo "VISIONOS_ICON_PROBE_OK"
+
   macos-build:
     name: macOS build (${{ github.event.inputs.action || 'compile' }})
     # Xcode 27 toolchain: App Store Connect rejects iOS 26 SDK builds from
     # April 2027 (ITMS-90725), so shipping builds must use the iOS 27+ SDK.
     runs-on: xcode-27
     timeout-minutes: 90
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.event.inputs.action != 'visionos-probe' && github.event.inputs.action != 'visionos-sign-probe' && github.event.inputs.action != 'visionos-export-probe' && github.event.inputs.action != 'visionos-upload' && github.event.inputs.action != 'visionos-icon-diag' && github.event.inputs.action != 'visionos-icon-lab')
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.event.inputs.action != 'visionos-probe' && github.event.inputs.action != 'visionos-sign-probe' && github.event.inputs.action != 'visionos-export-probe' && github.event.inputs.action != 'visionos-upload' && github.event.inputs.action != 'visionos-icon-diag' && github.event.inputs.action != 'visionos-icon-lab' && github.event.inputs.action != 'visionos-icon-probe')
     steps:
       - name: Checkout
         uses: actions/checkout@v4
