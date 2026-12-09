@@ -381,7 +381,7 @@ jobs:
     # draft is a separate REST step after the build reaches VALID.
     if: github.event_name == 'workflow_dispatch' && github.event.inputs.action == 'visionos-upload'
     env:
-      UPLOAD_BUILD_NUMBER: "198134"
+      UPLOAD_BUILD_NUMBER: "198135"
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -556,6 +556,35 @@ jobs:
               if ct in (4, 6) or b"tRNS" in data:
                   sys.exit(f"::error::{os.path.basename(p)} still carries alpha (ITMS-90717)")
           print("Bundle icons: no alpha channel")
+          PY
+          # visionOS App Icon must be present in Assets.car (ITMS-90963):
+          # a solidimagestack AppIcon with at least 2 applicable layers.
+          if [ ! -f "$APP/Assets.car" ]; then
+            echo "::error::Assets.car missing in visionOS product (ITMS-90963)"; exit 1
+          fi
+          xcrun --sdk xros assetutil --info "$APP/Assets.car" > "$RUNNER_TEMP/assets.car.json" 2>/dev/null || true
+          python3 - "$RUNNER_TEMP/assets.car.json" <<'PY'
+          import json, sys
+          try:
+              data = json.load(open(sys.argv[1]))
+          except Exception as e:
+              sys.exit(f"::error::cannot parse Assets.car ({e})")
+          hits = []
+          def walk(o):
+              if isinstance(o, dict):
+                  if o.get("Name") == "AppIcon":
+                      hits.append(o)
+                  for v in o.values(): walk(v)
+              elif isinstance(o, list):
+                  for v in o: walk(v)
+          walk(data)
+          stack = [h for h in hits if h.get("LayerCount")]
+          if not stack:
+              sys.exit("::error::Assets.car has no AppIcon stack (ITMS-90963)")
+          layers = stack[0].get("LayerCount")
+          if int(layers) < 2:
+              sys.exit(f"::error::visionOS AppIcon has only {layers} layer(s), need >=2 (ITMS-90963)")
+          print(f"visionOS AppIcon stack present: LayerCount={layers}")
           PY
           echo "VISIONOS_UPLOAD_PRODUCT_OK"
 
