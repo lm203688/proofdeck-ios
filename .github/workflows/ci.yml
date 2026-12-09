@@ -23,6 +23,7 @@ on:
           - visionos-export-probe  # archive + export probe for visionOS SDK, no upload/submit
           - visionos-upload  # gated real visionOS TestFlight upload (no submission)
           - visionos-icon-diag  # isolated icon diagnosis on visionOS product, no upload/submit
+          - visionos-icon-lab  # local actool icon matrix dry-run, no upload
 
 env:
   SCHEME: ProofDeck
@@ -878,13 +879,93 @@ jobs:
           done
           echo "VISIONOS_ICON_DIAG_OK"
 
+  visionos-icon-lab:
+    name: visionOS actool icon matrix lab (local only, no upload)
+    runs-on: xcode-27
+    timeout-minutes: 30
+    # Local actool dry-run: compile a throwaway asset catalog per candidate
+    # idiom/platform pair for the visionOS SDK and check which one produces an
+    # AppIcon entry in Assets.car. No signing, no export, no TestFlight upload.
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.action == 'visionos-icon-lab'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select newest usable Xcode
+        run: |
+          set -euo pipefail
+          chosen=""
+          for app in $(ls -d /Applications/Xcode*.app 2>/dev/null | sort -Vr); do
+            if [ -d "$app/Contents/Developer" ]; then chosen="$app"; break; fi
+          done
+          test -n "$chosen" || { echo "::error::No usable Xcode toolchain."; exit 1; }
+          echo "Selected: $chosen"
+          sudo xcode-select -s "$chosen/Contents/Developer"
+          echo "XC=$chosen" >> "$GITHUB_ENV"
+          xcodebuild -version
+
+      - name: actool icon matrix dry-run
+        run: |
+          set -uo pipefail
+          ACTOOL="$XC/Contents/Developer/usr/bin/actool"
+          LAB="$RUNNER_TEMP/actool-lab"
+          rm -rf "$LAB"; mkdir -p "$LAB"
+          SRC_PNG="ProofDeck/Sources/ProofDeck/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png"
+          test -f "$SRC_PNG" || { echo "::error::source PNG missing: $SRC_PNG"; exit 1; }
+
+          echo "### actool help (device / platform / app-icon flags)"
+          "$ACTOOL" --help 2>&1 | grep -iE "target-device|platform|app-icon|minimum-deployment|output-partial" || true
+
+          python3 - "$LAB" "$SRC_PNG" <<'PY'
+          import os, json, shutil, sys
+          lab, png = sys.argv[1], sys.argv[2]
+          variants = {
+            "A_universal_xros": {"idiom": "universal", "platform": "xros"},
+            "B_vision_xros": {"idiom": "vision", "platform": "xros"},
+            "C_universal_noplatform": {"idiom": "universal"},
+            "D_universal_ios": {"idiom": "universal", "platform": "ios"},
+            "E_vision_ios": {"idiom": "vision", "platform": "ios"},
+          }
+          for name, img in variants.items():
+              d = os.path.join(lab, name, "Assets.xcassets", "AppIcon.appiconset")
+              os.makedirs(d, exist_ok=True)
+              shutil.copy(png, os.path.join(d, "AppIcon-1024.png"))
+              entry = {"filename": "AppIcon-1024.png", "size": "1024x1024"}
+              entry.update(img)
+              obj = {"images": [entry], "info": {"author": "xcode", "version": 1}}
+              json.dump(obj, open(os.path.join(d, "Contents.json"), "w"), indent=2)
+              print("prepared", name, "->", entry)
+          PY
+
+          for v in A_universal_xros B_vision_xros C_universal_noplatform D_universal_ios E_vision_ios; do
+            SRC="$LAB/$v/Assets.xcassets"
+            OUT="$LAB/$v/out"
+            mkdir -p "$OUT"
+            echo "### Compile $v (target-device vision, platform xros)"
+            "$ACTOOL" "$SRC" --compile "$OUT" \
+              --output-format human-readable-text --notices --warnings \
+              --export-dependency-info "$LAB/$v/dep.txt" \
+              --output-partial-info-plist "$LAB/$v/partial.plist" \
+              --app-icon AppIcon --compress-pngs --enable-on-demand-resources YES \
+              --development-region en --target-device vision --minimum-deployment-target 26.0 \
+              --platform xros --bundle-identifier com.lixing.proofdeck 2>&1 | tail -25
+            if [ -f "$OUT/Assets.car" ]; then
+              echo "  Assets.car present ($(wc -c < "$OUT/Assets.car") bytes); AppIcon entries:"
+              xcrun --sdk xros assetutil --info "$OUT/Assets.car" 2>/dev/null \
+                | grep -iE "\"Name\"|AppIcon|Platforms|Idiom" || echo "  (no AppIcon entry in car)"
+            else
+              echo "  NO Assets.car produced"
+            fi
+          done
+          echo "VISIONOS_ICON_LAB_OK"
+
   macos-build:
     name: macOS build (${{ github.event.inputs.action || 'compile' }})
     # Xcode 27 toolchain: App Store Connect rejects iOS 26 SDK builds from
     # April 2027 (ITMS-90725), so shipping builds must use the iOS 27+ SDK.
     runs-on: xcode-27
     timeout-minutes: 90
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.event.inputs.action != 'visionos-probe' && github.event.inputs.action != 'visionos-sign-probe' && github.event.inputs.action != 'visionos-export-probe' && github.event.inputs.action != 'visionos-upload' && github.event.inputs.action != 'visionos-icon-diag')
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.event.inputs.action != 'visionos-probe' && github.event.inputs.action != 'visionos-sign-probe' && github.event.inputs.action != 'visionos-export-probe' && github.event.inputs.action != 'visionos-upload' && github.event.inputs.action != 'visionos-icon-diag' && github.event.inputs.action != 'visionos-icon-lab')
     steps:
       - name: Checkout
         uses: actions/checkout@v4
