@@ -25,6 +25,7 @@ on:
           - visionos-icon-diag  # isolated icon diagnosis on visionOS product, no upload/submit
           - visionos-icon-lab  # local actool icon matrix dry-run, no upload
           - visionos-icon-probe  # read-only toolchain/structure probe, no upload
+          - visionos-icon-lab2  # solidimagestack actool dry-run, no upload
 
 env:
   SCHEME: ProofDeck
@@ -1018,13 +1019,116 @@ jobs:
 
           echo "VISIONOS_ICON_PROBE_OK"
 
+  visionos-icon-lab2:
+    name: visionOS solidimagestack actool dry-run (local only, no upload)
+    runs-on: xcode-27
+    timeout-minutes: 30
+    # Build throwaway asset catalogs with the visionOS solidimagestack layout
+    # and a plain imageset, compile for the xros SDK, and check which one
+    # produces an AppIcon entry in Assets.car. No signing, export, or upload.
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.action == 'visionos-icon-lab2'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select newest usable Xcode
+        run: |
+          set -euo pipefail
+          chosen=""
+          for app in $(ls -d /Applications/Xcode*.app 2>/dev/null | sort -Vr); do
+            if [ -d "$app/Contents/Developer" ]; then chosen="$app"; break; fi
+          done
+          test -n "$chosen" || { echo "::error::No usable Xcode toolchain."; exit 1; }
+          echo "Selected: $chosen"
+          sudo xcode-select -s "$chosen/Contents/Developer"
+          echo "XC=$chosen" >> "$GITHUB_ENV"
+          xcodebuild -version
+
+      - name: Build stack candidates and compile for xros
+        run: |
+          set -uo pipefail
+          ACTOOL="$XC/Contents/Developer/usr/bin/actool"
+          LAB="$RUNNER_TEMP/actool-lab2"
+          rm -rf "$LAB"; mkdir -p "$LAB"
+          SRC_PNG="ProofDeck/Sources/ProofDeck/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png"
+          test -f "$SRC_PNG" || { echo "::error::source PNG missing: $SRC_PNG"; exit 1; }
+
+          python3 - "$LAB" "$SRC_PNG" <<'PY'
+          import os, json, shutil, sys
+          lab, png = sys.argv[1], sys.argv[2]
+          info = {"author": "xcode", "version": 1}
+
+          def layer(d, img_name):
+            ld = os.path.join(d, "Content.imageset")
+            os.makedirs(ld, exist_ok=True)
+            if img_name:
+                shutil.copy(png, os.path.join(ld, img_name))
+                images = [{"filename": img_name, "idiom": "reality", "scale": "2x"}]
+            else:
+                images = []
+            json.dump({"images": images, "info": info},
+                      open(os.path.join(ld, "Contents.json"), "w"), indent=2)
+
+          def stack(base, back, mid, front):
+            d = os.path.join(base, "AppIcon.solidimagestack")
+            os.makedirs(d, exist_ok=True)
+            json.dump({"info": info, "layers": [
+                {"filename": "Front.solidimagestacklayer"},
+                {"filename": "Middle.solidimagestacklayer"},
+                {"filename": "Back.solidimagestacklayer"}]},
+                open(os.path.join(d, "Contents.json"), "w"), indent=2)
+            for name, img in [("Front", front), ("Middle", mid), ("Back", back)]:
+                ld = os.path.join(d, f"{name}.solidimagestacklayer")
+                os.makedirs(ld, exist_ok=True)
+                json.dump({"info": info}, open(os.path.join(ld, "Contents.json"), "w"), indent=2)
+                layer(ld, img)
+
+          # G1: all three layers reuse the source 1024 PNG
+          g1 = os.path.join(lab, "G1", "Assets.xcassets")
+          stack(g1, "back.png", "middle.png", "front.png")
+
+          # G2: Back layer only; Front/Middle empty imagesets
+          g2 = os.path.join(lab, "G2", "Assets.xcassets")
+          stack(g2, "back.png", None, None)
+
+          # G3: plain imageset, idiom reality (control)
+          g3 = os.path.join(lab, "G3", "Assets.xcassets", "AppIcon.imageset")
+          os.makedirs(g3, exist_ok=True)
+          shutil.copy(png, os.path.join(g3, "layer.png"))
+          json.dump({"images": [{"filename": "layer.png", "idiom": "reality", "scale": "2x"}],
+                     "info": info}, open(os.path.join(g3, "Contents.json"), "w"), indent=2)
+          print("prepared G1 three-layer, G2 back-only, G3 plain imageset")
+          PY
+
+          for v in G1 G2 G3; do
+            SRC="$LAB/$v/Assets.xcassets"
+            OUT="$LAB/$v/out"
+            mkdir -p "$OUT"
+            echo "### Compile $v"
+            "$ACTOOL" "$SRC" --compile "$OUT" \
+              --output-format human-readable-text --notices --warnings \
+              --export-dependency-info "$LAB/$v/dep.txt" \
+              --output-partial-info-plist "$LAB/$v/partial.plist" \
+              --app-icon AppIcon --compress-pngs --enable-on-demand-resources YES \
+              --development-region en --target-device vision --minimum-deployment-target 26.0 \
+              --platform xros --bundle-identifier com.lixing.proofdeck 2>&1 | tail -20
+            if [ -f "$OUT/Assets.car" ]; then
+              echo "  Assets.car present ($(wc -c < "$OUT/Assets.car") bytes)"
+              xcrun --sdk xros assetutil --info "$OUT/Assets.car" 2>/dev/null \
+                | grep -iE "\"Name\"|AppIcon|Platforms|Idiom|Layer" || echo "  (no AppIcon entry)"
+            else
+              echo "  NO Assets.car"
+            fi
+          done
+          echo "VISIONOS_ICON_LAB2_OK"
+
   macos-build:
     name: macOS build (${{ github.event.inputs.action || 'compile' }})
     # Xcode 27 toolchain: App Store Connect rejects iOS 26 SDK builds from
     # April 2027 (ITMS-90725), so shipping builds must use the iOS 27+ SDK.
     runs-on: xcode-27
     timeout-minutes: 90
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.event.inputs.action != 'visionos-probe' && github.event.inputs.action != 'visionos-sign-probe' && github.event.inputs.action != 'visionos-export-probe' && github.event.inputs.action != 'visionos-upload' && github.event.inputs.action != 'visionos-icon-diag' && github.event.inputs.action != 'visionos-icon-lab' && github.event.inputs.action != 'visionos-icon-probe')
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.event.inputs.action != 'visionos-probe' && github.event.inputs.action != 'visionos-sign-probe' && github.event.inputs.action != 'visionos-export-probe' && github.event.inputs.action != 'visionos-upload' && github.event.inputs.action != 'visionos-icon-diag' && github.event.inputs.action != 'visionos-icon-lab' && github.event.inputs.action != 'visionos-icon-probe' && github.event.inputs.action != 'visionos-icon-lab2')
     steps:
       - name: Checkout
         uses: actions/checkout@v4
