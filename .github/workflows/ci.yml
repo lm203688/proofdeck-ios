@@ -377,7 +377,7 @@ jobs:
     # draft is a separate REST step after the build reaches VALID.
     if: github.event_name == 'workflow_dispatch' && github.event.inputs.action == 'visionos-upload'
     env:
-      UPLOAD_BUILD_NUMBER: "198133"
+      UPLOAD_BUILD_NUMBER: "198134"
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -535,6 +535,10 @@ jobs:
             xros*|xrsimulator*) ;;
             *) echo "::error::exported product linked against $SDK_NAME, expected xros"; exit 1 ;;
           esac
+          # visionOS requires an explicit primary icon declaration (ITMS-90970).
+          PRIMARY_ICON=$(plutil -extract CFBundleIcons.CFBundlePrimaryIcon raw "$APP/Info.plist" 2>/dev/null || echo "")
+          test -n "$PRIMARY_ICON" || { echo "::error::Missing CFBundleIcons.CFBundlePrimaryIcon (ITMS-90970)"; exit 1; }
+          echo "visionOS primary icon: $PRIMARY_ICON"
           python3 - "$APP" <<'PY'
           import glob, struct, sys, os
           app = sys.argv[1]
