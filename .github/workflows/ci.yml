@@ -865,6 +865,17 @@ jobs:
             -destination "generic/platform=visionOS" -showBuildSettings 2>/dev/null \
             | grep -iE "ASSETCATALOG|APPICON|ICON" || true
 
+      - name: Locate native Xcode template icon assets
+        run: |
+          set -euo pipefail
+          XC="$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -Vr | head -1)"
+          echo "### Xcode app: $XC"
+          echo "### Template .icon files:"
+          find "$XC" -name "*.icon" 2>/dev/null | head -20
+          echo "### Template AppIcon Contents.json:"
+          find "$XC" -path "*AppIcon*" -name "Contents.json" 2>/dev/null | head -20 | while read -r f; do
+            echo "--- $f"; cat "$f"
+          done
           echo "VISIONOS_ICON_DIAG_OK"
 
   macos-build:
