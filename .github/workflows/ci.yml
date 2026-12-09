@@ -18,8 +18,8 @@ on:
           - inspect   # read-only ASC state dump via the official REST API (needs ASC API key)
           - prepare   # create/reuse the draft version and associate the VALID build; do not submit
           - release   # sign, export; App Store submit stays gated until listing materials are ready
-          - visionos-probe  # compile probe for visionOS SDK, no signing/upload
-          - visionos-sign-probe  # signed visionOS archive probe; no export/upload
+          - visionos-probe  # compile app for visionOS simulator; probe only, no signing/upload
+          - visionos-sign-probe  # signed archive probe for visionOS SDK, no export/upload/submit
 
 env:
   SCHEME: ProofDeck
@@ -113,9 +113,6 @@ jobs:
     name: visionOS signed archive probe (no export/upload)
     runs-on: xcode-27
     timeout-minutes: 90
-    # Manual gate: workflow_dispatch action=visionos-sign-probe.
-    # Archives a signed visionOS build to validate the Route B identity + profiles
-    # against the visionOS destination. No exportArchive, TestFlight upload, or submit.
     if: github.event_name == 'workflow_dispatch' && github.event.inputs.action == 'visionos-sign-probe'
     steps:
       - name: Checkout
@@ -154,7 +151,6 @@ jobs:
         run: xcodegen generate
 
       - name: Prepare Route B signing material
-        id: prepare
         env:
           DIST_CERT_P12: ${{ secrets.DIST_CERT_P12 }}
           DIST_CERT_PASSWORD: ${{ secrets.DIST_CERT_PASSWORD }}
@@ -172,6 +168,9 @@ jobs:
           security unlock-keychain -p "$DIST_CERT_PASSWORD" "$KEYCHAIN"
           security import "$RUNNER_TEMP/dist.p12" -P "$DIST_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
           security set-key-partition-list -S apple-tool:,apple: -k "$DIST_CERT_PASSWORD" "$KEYCHAIN"
+          security list-keychain -d user -s "$KEYCHAIN"
+          echo "## Identities visible in signing keychain"
+          security find-identity -v -p codesigning "$KEYCHAIN" || true
           install_profile() {
             local b64="$1" out="$2"
             echo "$b64" | base64 --decode > "$out"
