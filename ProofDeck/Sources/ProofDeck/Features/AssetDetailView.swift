@@ -20,6 +20,8 @@ struct AssetDetailView: View {
     @State private var showingEdit = false
     @State private var showingDeleteConfirmation = false
     @State private var copied = false
+    @State private var draft: CaseSummaryResult?
+    @State private var refining = false
 
     private var asset: Asset? { viewModel.asset(id: assetID) }
 
@@ -124,13 +126,37 @@ struct AssetDetailView: View {
             }
 
             Section("Case summary draft") {
-                Text(viewModel.summary(for: asset))
+                Text(draft?.text ?? viewModel.summary(for: asset))
                     .font(.subheadline)
+
+                if let notice = draft?.notice {
+                    Text(notice)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
                 Button {
-                    copy(viewModel.summary(for: asset))
+                    copy(draft?.text ?? viewModel.summary(for: asset))
                 } label: {
                     Label(copied ? "Copied" : "Copy draft",
                           systemImage: copied ? "checkmark" : "doc.on.doc")
+                }
+
+                if ModelRuntime.canUseOnDeviceModel {
+                    Button {
+                        refine(asset)
+                    } label: {
+                        Label(refining ? "Rewriting…" : "Rewrite with on-device AI",
+                              systemImage: "sparkles")
+                    }
+                    .disabled(refining)
+                }
+
+                if draft?.layer == .onDeviceModel {
+                    Button("Back to rule draft", role: .destructive) {
+                        draft = nil
+                    }
+                    .font(.footnote)
                 }
             }
 
@@ -164,6 +190,18 @@ struct AssetDetailView: View {
         Task {
             try? await Task.sleep(nanoseconds: 1_500_000_000)
             copied = false
+        }
+    }
+
+    /// Ask the summary service for a draft. On devices without the on-device
+    /// model this button is never shown; the service would fall back anyway.
+    @MainActor
+    private func refine(_ asset: Asset) {
+        refining = true
+        Task {
+            let result = await CaseSummaryService.draft(for: asset)
+            draft = result
+            refining = false
         }
     }
 }

@@ -81,12 +81,15 @@ struct ComposeCaseSummaryIntent: AppIntent {
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let id = asset.id
-        let draft = try await MainActor.run { () -> String in
+        let card = try await MainActor.run { () -> Asset in
             let store = PersistenceController.shared.makeStore()
             guard let asset = store.asset(id: id) else { throw ProofDeckIntentError.missingEntity }
-            return CaseSummaryDraft.ruleTemplate(for: asset)
+            return asset
         }
-        return .result(dialog: IntentDialog(LocalizedStringResource(stringLiteral: draft)))
+        // Rule draft on older devices, on-device rewrite when the model is ready.
+        let result = await CaseSummaryService.draft(for: card)
+        let body = result.notice.map { "\(result.text)\n\n\($0)" } ?? result.text
+        return .result(dialog: IntentDialog(LocalizedStringResource(stringLiteral: body)))
     }
 }
 
