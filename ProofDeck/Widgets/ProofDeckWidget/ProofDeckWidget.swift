@@ -82,7 +82,6 @@ struct ProofDeckWidgetEntryView: View {
     }
 }
 
-@main
 struct ProofDeckWidget: Widget {
     private let kind = "ProofDeckWidget"
 
