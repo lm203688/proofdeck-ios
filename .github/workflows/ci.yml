@@ -26,6 +26,16 @@ on:
           - visionos-icon-lab  # local actool icon matrix dry-run, no upload
           - visionos-icon-probe  # read-only toolchain/structure probe, no upload
           - visionos-icon-lab2  # solidimagestack actool dry-run, no upload
+      runs_on:
+        description: "Runner label: xcode-27 (self-hosted) or macos-latest (GitHub hosted)"
+        required: false
+        default: "xcode-27"
+        type: string
+      min_sdk_major:
+        description: "Minimum iOS SDK major accepted (27 = App Store hard gate, 26 = hosted Xcode 26.5)"
+        required: false
+        default: "27"
+        type: string
 
 env:
   SCHEME: ProofDeck
@@ -37,7 +47,7 @@ permissions:
 jobs:
   visionos-probe:
     name: visionOS compile probe (probe only, no signing/upload)
-    runs-on: xcode-27
+    runs-on: ${{ github.event.inputs.runs_on || 'xcode-27' }}
     timeout-minutes: 90
     # Manual gate: only on workflow_dispatch with action=visionos-probe.
     # Compiles the app for the visionOS simulator to collect unavailable-symbol /
@@ -117,7 +127,7 @@ jobs:
 
   visionos-sign-probe:
     name: visionOS signed archive probe (no export/upload)
-    runs-on: xcode-27
+    runs-on: ${{ github.event.inputs.runs_on || 'xcode-27' }}
     timeout-minutes: 90
     if: github.event_name == 'workflow_dispatch' && github.event.inputs.action == 'visionos-sign-probe'
     steps:
@@ -220,7 +230,7 @@ jobs:
 
   visionos-export-probe:
     name: visionOS signed archive + export probe (no upload/submit)
-    runs-on: xcode-27
+    runs-on: ${{ github.event.inputs.runs_on || 'xcode-27' }}
     timeout-minutes: 90
     # Isolated export probe: archive the visionOS build, run -exportArchive to
     # confirm the exported artifact form (.ipa vs .app) and that the existing
@@ -372,7 +382,7 @@ jobs:
 
   visionos-upload:
     name: visionOS TestFlight upload (gated, no submission)
-    runs-on: xcode-27
+    runs-on: ${{ github.event.inputs.runs_on || 'xcode-27' }}
     timeout-minutes: 90
     # Gated real upload lane: archive/export the visionOS build on a compliant,
     # monotonic build number and upload it to TestFlight as a visionOS build.
@@ -721,7 +731,7 @@ jobs:
 
   visionos-icon-diag:
     name: visionOS icon diagnosis (isolated, no upload/submit)
-    runs-on: xcode-27
+    runs-on: ${{ github.event.inputs.runs_on || 'xcode-27' }}
     timeout-minutes: 90
     # Isolated diagnosis: archive/export the visionOS product on an isolated
     # probe build number, then inspect Assets.car and the source asset catalog
@@ -912,7 +922,7 @@ jobs:
 
   visionos-icon-lab:
     name: visionOS actool icon matrix lab (local only, no upload)
-    runs-on: xcode-27
+    runs-on: ${{ github.event.inputs.runs_on || 'xcode-27' }}
     timeout-minutes: 30
     # Local actool dry-run: compile a throwaway asset catalog per candidate
     # idiom/platform pair for the visionOS SDK and check which one produces an
@@ -992,7 +1002,7 @@ jobs:
 
   visionos-icon-probe:
     name: visionOS icon structure probe (local read-only, no upload)
-    runs-on: xcode-27
+    runs-on: ${{ github.event.inputs.runs_on || 'xcode-27' }}
     timeout-minutes: 30
     # Read-only dump of the real Xcode 27 toolchain: actool help, visionOS icon
     # template directories, and any Contents.json describing a visionOS icon
@@ -1050,7 +1060,7 @@ jobs:
 
   visionos-icon-lab2:
     name: visionOS solidimagestack actool dry-run (local only, no upload)
-    runs-on: xcode-27
+    runs-on: ${{ github.event.inputs.runs_on || 'xcode-27' }}
     timeout-minutes: 30
     # Build throwaway asset catalogs with the visionOS solidimagestack layout
     # and a plain imageset, compile for the xros SDK, and check which one
@@ -1155,7 +1165,7 @@ jobs:
     name: macOS build (${{ github.event.inputs.action || 'compile' }})
     # Xcode 27 toolchain: App Store Connect rejects iOS 26 SDK builds from
     # April 2027 (ITMS-90725), so shipping builds must use the iOS 27+ SDK.
-    runs-on: xcode-27
+    runs-on: ${{ github.event.inputs.runs_on || 'xcode-27' }}
     timeout-minutes: 90
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.event.inputs.action != 'visionos-probe' && github.event.inputs.action != 'visionos-sign-probe' && github.event.inputs.action != 'visionos-export-probe' && github.event.inputs.action != 'visionos-upload' && github.event.inputs.action != 'visionos-icon-diag' && github.event.inputs.action != 'visionos-icon-lab' && github.event.inputs.action != 'visionos-icon-probe' && github.event.inputs.action != 'visionos-icon-lab2')
     steps:
@@ -1177,10 +1187,12 @@ jobs:
           xcodebuild -version
           SDK=$(xcrun --sdk iphoneos --show-sdk-version)
           echo "iOS SDK: $SDK"
-          case "$SDK" in
-            27.*|28.*|29.*) ;;
-            *) echo "::error::iOS SDK $SDK is below 27.0 (ITMS-90725)."; exit 1 ;;
-          esac
+          SDK_MAJ=${SDK%%.*}
+          MIN_MAJ="${{ github.event.inputs.min_sdk_major || '27' }}"
+          if [ "$SDK_MAJ" -lt "$MIN_MAJ" ]; then
+            echo "::error::iOS SDK $SDK is below required major $MIN_MAJ (ITMS-90725)."; exit 1
+          fi
+          echo "SDK major $SDK_MAJ >= required $MIN_MAJ"
 
       - name: Install XcodeGen
         run: |
@@ -1400,10 +1412,15 @@ jobs:
           EXPECTED_BUILD="${{ steps.buildnum.outputs.build_number }}"
           test -n "$EXPECTED_BUILD" || { echo "::error::Resolved build number is empty"; exit 1; }
           test "$BUILD" = "$EXPECTED_BUILD" || { echo "::error::Expected build $EXPECTED_BUILD, got $BUILD"; exit 1; }
+          SDK_MAJOR_FROM_NAME=$(echo "$SDK_NAME" | sed -E 's/^iphoneos([0-9]+).*/\1/')
+          MIN_MAJ="${{ github.event.inputs.min_sdk_major || '27' }}"
           case "$SDK_NAME" in
-            iphoneos27*|iphoneos28*|iphoneos29*) ;;
-            *) echo "::error::IPA was linked against $SDK_NAME (ITMS-90725 needs ios27+)"; exit 1 ;;
+            iphoneos*) ;;
+            *) echo "::error::IPA was linked against $SDK_NAME (expected iphoneos)"; exit 1 ;;
           esac
+          if [ "$SDK_MAJOR_FROM_NAME" -lt "$MIN_MAJ" ]; then
+            echo "::error::IPA SDK $SDK_NAME is below required major $MIN_MAJ"; exit 1
+          fi
 
           # Large icon inside the bundle must be alpha-free (asset catalog output).
           python3 - "$APP" <<'PY'
