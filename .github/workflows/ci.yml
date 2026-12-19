@@ -27,7 +27,7 @@ on:
           - visionos-icon-probe  # read-only toolchain/structure probe, no upload
           - visionos-icon-lab2  # solidimagestack actool dry-run, no upload
       runs_on:
-        description: "Runner label: xcode-27 (self-hosted) or macos-latest (GitHub hosted)"
+        description: "Runner label: keep xcode-27 = GitHub-hosted macOS 27 image (free & unlimited on a public repo). macos-latest is Xcode 26.x and now fails the SDK 27 gate."
         required: false
         default: "xcode-27"
         type: string
